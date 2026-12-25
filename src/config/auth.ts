@@ -10,7 +10,7 @@ export const createAuth = () => {
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
 
-    trustedOrigins: [env.CLIENT_URL],
+    trustedOrigins: env.CLIENT_URLS,
 
     database: mongodbAdapter(authDb),
 
@@ -27,33 +27,40 @@ export const createAuth = () => {
     },
 
     user: {
+      modelName: "users",
+
       additionalFields: {
         role: {
           type: "string",
           required: false,
           defaultValue: "user",
-          input: true,
+          input: false,
         },
+
         phone: {
           type: "string",
           required: false,
           input: true,
         },
+
         district: {
           type: "string",
           required: false,
           input: true,
         },
+
         address: {
           type: "string",
           required: false,
           input: true,
         },
+
         farmName: {
           type: "string",
           required: false,
           input: true,
         },
+
         isVerified: {
           type: "boolean",
           required: false,
@@ -63,6 +70,18 @@ export const createAuth = () => {
       },
     },
 
-    plugins: [jwt()],
+    plugins: [
+      jwt({
+        jwt: {
+          definePayload: ({ user }) => ({
+            email: user.email,
+            name: user.name,
+            role: user.role,
+            isVerified: user.isVerified,
+            farmName: user.farmName,
+          }),
+        },
+      }),
+    ],
   });
 };
