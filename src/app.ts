@@ -6,6 +6,11 @@ import { toNodeHandler } from "better-auth/node";
 import { env } from "./config/env.js";
 import type { createAuth } from "./config/auth.js";
 
+import notFound from "./middlewares/notFound.js";
+import errorHandler from "./middlewares/errorHandler.js";
+
+import routes from "./routes/index.js";
+
 const createApp = (auth: ReturnType<typeof createAuth>) => {
   const app = express();
 
@@ -13,13 +18,16 @@ const createApp = (auth: ReturnType<typeof createAuth>) => {
 
   app.use(
     cors({
-      origin: env.CLIENT_URL,
+      origin: env.CLIENT_URLS,
       credentials: true,
     }),
   );
 
   // Better Auth must come before body parsers
   app.all("/api/auth/*splat", toNodeHandler(auth));
+
+  // Stripe webhook must receive raw body
+  app.use("/api/payments/webhook", express.raw({ type: "application/json" }));
 
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
@@ -30,6 +38,14 @@ const createApp = (auth: ReturnType<typeof createAuth>) => {
       message: "KrishiHaat server is running",
     });
   });
+
+  app.use("/api", routes);
+
+  // 404 Not Found Middleware
+  app.use(notFound);
+
+  // Global Error Handler
+  app.use(errorHandler);
 
   return app;
 };
