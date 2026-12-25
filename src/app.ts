@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
-import * as helmetModule from "helmet";
+import helmet from "helmet";
+import type { HelmetOptions } from "helmet";
 import { toNodeHandler } from "better-auth/node";
 
 import { env } from "./config/env.js";
@@ -14,7 +15,11 @@ import routes from "./routes/index.js";
 const createApp = (auth: ReturnType<typeof createAuth>) => {
   const app = express();
 
-  app.use(helmetModule.default());
+  const helmetMiddleware = helmet as unknown as (
+    options?: Readonly<HelmetOptions>,
+  ) => express.RequestHandler;
+
+  app.use(helmetMiddleware());
 
   app.use(
     cors({
