@@ -284,31 +284,126 @@ const updateMyBatch = async (
 };
 
 const getMyStats = async (operatorEmail: string) => {
-  const [totalBatches, openBatches, soldResult, revenueResult] =
-    await Promise.all([
-      Batch.countDocuments({ operatorEmail }),
-      Batch.countDocuments({ operatorEmail, status: "open" }),
-      Order.aggregate([
-        {
-          $match: {
-            operatorEmail,
-            paymentStatus: "paid",
-            status: { $in: ["confirmed", "dispatched", "delivered"] },
-          },
+  const sixMonthsAgo = new Date();
+  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
+  sixMonthsAgo.setDate(1);
+  sixMonthsAgo.setHours(0, 0, 0, 0);
+
+  const paymentMatch = {
+    operatorEmail,
+    status: "VALID",
+  };
+
+  const [
+    totalBatches,
+    openBatches,
+    soldResult,
+    revenueResult,
+    monthlyRevenue,
+    revenueByCategory,
+  ] = await Promise.all([
+    Batch.countDocuments({ operatorEmail }),
+
+    Batch.countDocuments({
+      operatorEmail,
+      status: "open",
+    }),
+
+    Order.aggregate([
+      {
+        $match: {
+          operatorEmail,
+          paymentStatus: "paid",
+          status: { $in: ["confirmed", "dispatched", "delivered"] },
         },
-        { $group: { _id: null, totalKgSold: { $sum: "$quantityKg" } } },
-      ]),
-      Payment.aggregate([
-        { $match: { operatorEmail, status: "VALID" } },
-        { $group: { _id: null, totalRevenue: { $sum: "$amount" } } },
-      ]),
-    ]);
+      },
+      {
+        $group: {
+          _id: null,
+          totalKgSold: { $sum: "$quantityKg" },
+        },
+      },
+    ]),
+
+    Payment.aggregate([
+      { $match: paymentMatch },
+      {
+        $group: {
+          _id: null,
+          totalRevenue: { $sum: "$amount" },
+        },
+      },
+    ]),
+
+    Payment.aggregate([
+      {
+        $match: {
+          ...paymentMatch,
+          createdAt: { $gte: sixMonthsAgo },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: "%Y-%m",
+              date: "$createdAt",
+              timezone: "Asia/Dhaka",
+            },
+          },
+          revenue: { $sum: "$amount" },
+        },
+      },
+      { $sort: { _id: 1 } },
+      {
+        $project: {
+          _id: 0,
+          month: "$_id",
+          revenue: 1,
+        },
+      },
+    ]),
+
+    Payment.aggregate([
+      { $match: paymentMatch },
+      {
+        $lookup: {
+          from: Batch.collection.name,
+          localField: "batchId",
+          foreignField: "_id",
+          as: "batch",
+        },
+      },
+      {
+        $unwind: {
+          path: "$batch",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $group: {
+          _id: { $ifNull: ["$batch.category", "Other"] },
+          revenue: { $sum: "$amount" },
+        },
+      },
+      { $sort: { revenue: -1 } },
+      {
+        $project: {
+          _id: 0,
+          category: "$_id",
+          revenue: 1,
+        },
+      },
+    ]),
+  ]);
 
   return {
     totalBatches,
     openBatches,
     totalKgSold: soldResult[0]?.totalKgSold ?? 0,
     totalRevenue: revenueResult[0]?.totalRevenue ?? 0,
+    monthlyRevenue,
+    revenueByCategory,
   };
 };
 

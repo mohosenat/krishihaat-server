@@ -5,6 +5,7 @@ import ApiError from "../../utils/ApiError.js";
 
 import Batch from "../batch/batch.model.js";
 import Payment from "../payment/payment.model.js";
+import Order from "../order/order.model.js";
 
 interface UserRecord {
   _id: ObjectId;
@@ -32,6 +33,22 @@ const getObjectId = (id: string): ObjectId => {
 
 // Admin overview
 const getOverview = async () => {
+  const orderStatuses = [
+    "pending",
+    "confirmed",
+    "dispatched",
+    "delivered",
+    "failed",
+    "cancelled",
+  ] as const;
+
+  const batchStatuses = [
+    "open",
+    "dispatched",
+    "delivered",
+    "cancelled",
+  ] as const;
+
   const [
     totalUsers,
     totalOperators,
@@ -39,6 +56,10 @@ const getOverview = async () => {
     totalBatches,
     revenueRows,
     revenueByCategory,
+    orderStatusRows,
+    batchStatusRows,
+    monthlyRevenue,
+    topFarmersByRevenue,
   ] = await Promise.all([
     users.countDocuments({}),
 
@@ -51,6 +72,7 @@ const getOverview = async () => {
 
     Batch.countDocuments({}),
 
+    // Total valid revenue
     Payment.aggregate([
       { $match: { status: "VALID" } },
       {
@@ -61,6 +83,7 @@ const getOverview = async () => {
       },
     ]),
 
+    // Revenue by crop category
     Payment.aggregate([
       { $match: { status: "VALID" } },
       {
@@ -92,6 +115,100 @@ const getOverview = async () => {
       },
       { $sort: { revenue: -1 } },
     ]),
+
+    // Orders by status
+    Order.aggregate([
+      {
+        $group: {
+          _id: "$status",
+          count: { $sum: 1 },
+        },
+      },
+    ]),
+
+    // Batches by status
+    Batch.aggregate([
+      {
+        $group: {
+          _id: "$status",
+          count: { $sum: 1 },
+        },
+      },
+    ]),
+
+    // Monthly valid revenue
+    Payment.aggregate([
+      {
+        $match: {
+          status: "VALID",
+          createdAt: { $type: "date" },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: "%Y-%m",
+              date: "$createdAt",
+              timezone: "Asia/Dhaka",
+            },
+          },
+          revenue: { $sum: "$amount" },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          month: "$_id",
+          revenue: 1,
+        },
+      },
+      { $sort: { month: 1 } },
+    ]),
+
+    // Top farmers by valid payment revenue
+    Payment.aggregate([
+      { $match: { status: "VALID" } },
+      {
+        $group: {
+          _id: "$operatorEmail",
+          revenue: { $sum: "$amount" },
+          validPayments: { $sum: 1 },
+        },
+      },
+      {
+        $lookup: {
+          from: "users",
+          localField: "_id",
+          foreignField: "email",
+          as: "operator",
+        },
+      },
+      {
+        $unwind: {
+          path: "$operator",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          operatorEmail: "$_id",
+          operatorName: {
+            $ifNull: [
+              "$operator.farmName",
+              {
+                $ifNull: ["$operator.name", "$_id"],
+              },
+            ],
+          },
+          revenue: 1,
+          validPayments: 1,
+        },
+      },
+      { $sort: { revenue: -1 } },
+      { $limit: 5 },
+    ]),
   ]);
 
   return {
@@ -100,10 +217,23 @@ const getOverview = async () => {
     waitingForVerification,
     totalBatches,
     totalRevenue: revenueRows[0]?.total ?? 0,
+
     revenueByCategory,
+
+    ordersByStatus: orderStatuses.map((status) => ({
+      status,
+      count: orderStatusRows.find((item) => item._id === status)?.count ?? 0,
+    })),
+
+    batchesByStatus: batchStatuses.map((status) => ({
+      status,
+      count: batchStatusRows.find((item) => item._id === status)?.count ?? 0,
+    })),
+
+    monthlyRevenue,
+    topFarmersByRevenue,
   };
 };
-
 // Get all users
 const getUsers = async (role?: string) => {
   const filter: Record<string, unknown> = {};
