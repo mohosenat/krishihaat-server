@@ -114,7 +114,7 @@ Return ONLY valid JSON with these exact fields:
 
     // Step 2: Generate AI response with a 30-second timeout.
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
       contents: `
 Available KrishiHaat harvest batches:
 ${JSON.stringify(batchContext, null, 2)}
