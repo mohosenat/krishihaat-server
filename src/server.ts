@@ -1,6 +1,7 @@
+import express from "express";
 import connectDB from "./config/db.js";
 import { createAuth } from "./config/auth.js";
-import createApp from "./app.js";
+import createApp from "./createApp.js";
 import { env } from "./config/env.js";
 
 const startServer = async (): Promise<void> => {
