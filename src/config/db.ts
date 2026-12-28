@@ -6,17 +6,30 @@ export const authClient = new MongoClient(env.MONGODB_URI);
 export const authDb = authClient.db();
 
 const connectDB = async (): Promise<void> => {
-  try {
-    await Promise.all([
-      mongoose.connect(env.MONGODB_URI),
-      authClient.connect(),
-    ]);
+  console.log("[DB] Starting database connections...");
 
-    console.log("MongoDB connected successfully");
+  const mongooseConnection = mongoose
+    .connect(env.MONGODB_URI)
+    .then(() => console.log("[DB] Mongoose connected successfully"))
+    .catch((error) => {
+      console.error("[DB] Mongoose connection failed:", error);
+      throw error;
+    });
+
+  const mongoClientConnection = authClient
+    .connect()
+    .then(() => console.log("[DB] MongoClient connected successfully"))
+    .catch((error) => {
+      console.error("[DB] MongoClient connection failed:", error);
+      throw error;
+    });
+
+  try {
+    await Promise.all([mongooseConnection, mongoClientConnection]);
+    console.log("[DB] Both database connections completed.");
   } catch (error) {
-    console.error("MongoDB connection failed:", error);
-    process.exit(1);
+    console.error("[DB] Database startup failed:", error);
+    throw error;
   }
 };
-
 export default connectDB;

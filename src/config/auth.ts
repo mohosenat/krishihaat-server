@@ -12,6 +12,14 @@ export const createAuth = () => {
 
     trustedOrigins: env.CLIENT_URLS,
 
+    advanced: {
+      defaultCookieAttributes: {
+        sameSite: "none",
+        secure: true,
+        httpOnly: true,
+      },
+    },
+
     database: mongodbAdapter(authDb),
 
     emailAndPassword: {
